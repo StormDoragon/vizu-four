@@ -41,6 +41,9 @@ export function TopBar({
 }) {
   const lane = session.activeLaneId ? session.lanes[session.activeLaneId] : null;
   const can = controlAvailability(session, busy);
+  const otherTargets = session.hostOs && !session.simulationOnly
+    ? [...new Set(Object.values(session.lanes).map(l => l.runnerOs).filter(os => os && os !== session.hostOs))]
+    : [];
 
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-bg-border bg-bg-panel px-4 py-2">
@@ -65,6 +68,13 @@ export function TopBar({
           🎯 <span className="truncate">{focusedLabel}</span> ✕
         </button>
       )}
+
+      {lane?.runnerOs && <span className="text-xs text-ink-300">
+        {session.simulationOnly ? "Simulated runner" : "Runner context"}: {lane.runnerOs}
+      </span>}
+      {otherTargets.length > 0 && <span role="note" className="rounded border border-status-breakpoint/50 px-2 py-1 text-xs text-status-breakpoint">
+        Targets include {otherTargets.join(", ")}. Local shell steps use the {session.hostOs} host.
+      </span>}
 
       {failureCount > 0 && (
         <button

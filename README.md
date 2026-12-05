@@ -11,6 +11,8 @@ Use Vizu Four to step through a workflow, replay a recorded GitHub Actions failu
 
 To try a self-hosted simulator, run `docker compose up --build` and open `http://127.0.0.1:3000`. For shared access, use the private team profile with HTTPS and sign-in.
 
+Replay can propose a one-line patch when a job log explicitly reports that GitHub blocked a retired cache action and the matching workflow step is unambiguous. Review the diff and download it, or explicitly create a draft PR from a local instance. Failed debugger steps also offer optional local pattern counts at `/patterns`, with pause and erase controls.
+
 **[Try the public condition simulation — no signup required](https://vizu-four.onrender.com/).**
 Click **Try the condition simulation — no signup**. In Expressions, evaluate
 `vars.RUN_CHECK == 'true'` to see why the step is skipped. Set
@@ -87,7 +89,10 @@ enter a public repository with a base and head ref.
 
 Requires Node.js 20+ and a Unix-like shell (`bash`) on PATH — `run:` steps
 are executed with `bash --noprofile --norc -eo pipefail`, matching GitHub's
-own default. Windows/macOS runner emulation isn't implemented (see Scope).
+own default. The debugger toolbar shows the modeled runner OS for the active
+lane, including matrix selections. In local execution mode it also flags
+resolved targets that differ from the shell host. Use a matching runner to
+validate platform-specific shell behavior.
 
 ## Debug
 

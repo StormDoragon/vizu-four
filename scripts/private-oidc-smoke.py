@@ -20,13 +20,40 @@ from urllib.parse import urlencode, urljoin, urlsplit
 from urllib.request import HTTPCookieProcessor, HTTPSHandler, ProxyHandler, Request, build_opener
 
 
-class PasswordForm(HTMLParser):
-    action = None
+class PostForms(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.forms = []
+        self.active = None
 
     def handle_starttag(self, tag, attrs):
         fields = dict(attrs)
         if tag == "form" and fields.get("method", "").lower() == "post":
-            self.action = fields.get("action")
+            self.active = {"action": fields.get("action", ""), "inputs": {}}
+            self.forms.append(self.active)
+        elif tag == "input" and self.active is not None and "name" in fields:
+            self.active["inputs"][fields["name"]] = fields.get("value", "")
+
+    def handle_endtag(self, tag):
+        if tag == "form":
+            self.active = None
+
+
+def location(url):
+    # OAuth callback and consent URLs carry transient codes, state and HMACs in their query.
+    parsed = urlsplit(url)
+    return f"{parsed.hostname}{parsed.path}"
+
+
+def issuer_form(page, matches):
+    forms = PostForms()
+    forms.feed(page.read().decode())
+    form = next((f for f in forms.forms if matches(f["inputs"])), None)
+    assert form, f"Expected form missing at {location(page.url)}"
+    # An omitted action submits to the current URL, including the consent request's HMAC.
+    target = urljoin(page.url, form["action"] or page.url)
+    assert urlsplit(target).netloc == "issuer:5556", "Unexpected fixture form destination"
+    return target, form["inputs"]
 
 
 def browser():
@@ -37,12 +64,25 @@ def browser():
 def signin_page(client):
     with client.open("https://vizu.test/", timeout=8) as page:
         assert urlsplit(page.url).hostname == "issuer", "Anonymous visitor did not reach the fixture issuer"
-        form = PasswordForm()
-        form.feed(page.read().decode())
-        assert form.action, "Dex password form is missing"
-        action = urljoin(page.url, form.action)
-        assert urlsplit(action).netloc == "issuer:5556", "Unexpected password destination"
+        action, _ = issuer_form(page, lambda fields: "login" in fields and "password" in fields)
         return action
+
+
+def complete_signin(client, email, account):
+    action = signin_page(client)
+    credentials = urlencode({"login": email, "password": "password"}).encode()
+    with client.open(action, data=credentials, timeout=10) as landing:
+        print(f"{account} password response: {location(landing.url)}", flush=True)
+        if urlsplit(landing.url).hostname == "vizu.test":
+            return
+        assert urlsplit(landing.url).netloc == "issuer:5556" and urlsplit(landing.url).path == "/dex/approval", (
+            f"Unexpected response after {account} password at {location(landing.url)}"
+        )
+        # Dex honors an explicit upstream consent prompt even with skipApprovalScreen enabled.
+        approval, fields = issuer_form(landing, lambda values: values.get("approval") == "approve" and bool(values.get("req")))
+    with client.open(approval, data=urlencode(fields).encode(), timeout=10) as landing:
+        print(f"{account} consent response: {location(landing.url)}", flush=True)
+        assert urlsplit(landing.url).hostname == "vizu.test", f"Expected gateway after consent, got {location(landing.url)}"
 
 
 def verify():
@@ -67,16 +107,16 @@ def verify():
     for username, admitted in [("member", True), ("unlisted", False)]:
         client = browser()
         email = username + "@example.test"
-        action = signin_page(client)
-        credentials = urlencode({"login": email, "password": "password"}).encode()
         try:
-            with client.open(action, data=credentials, timeout=10) as landing:
-                assert urlsplit(landing.url).hostname == "vizu.test", "Login did not finish at the gateway"
+            complete_signin(client, email, username)
             with client.open(Request(history, headers={"Accept": "application/json"}), timeout=8) as result:
                 assert admitted, "Unlisted account reached history"
                 assert json.load(result) == {"user": email, "items": []}, "Unexpected signed-in history"
         except HTTPError as err:
-            assert not admitted and err.code == 403, f"Unexpected status for {username}: {err.code}"
+            print(f"{username} HTTP {err.code} at {location(err.url)}", flush=True)
+            assert not admitted and err.code == 403 and urlsplit(err.url).hostname == "vizu.test", (
+                f"Unexpected status for {username}: {err.code} at {location(err.url)}"
+            )
     print("Verified anonymous denial, signed-in account history, and unlisted-account denial.")
 
 

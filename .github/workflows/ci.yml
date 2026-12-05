@@ -49,6 +49,10 @@ jobs:
         if: matrix.suite == 'full'
         run: npm test
 
+      - name: Test the editor handoff
+        if: matrix.suite == 'full'
+        run: node --test extensions/vizu-four/bridge.test.mjs
+
       - name: Build
         run: npm run build
 
