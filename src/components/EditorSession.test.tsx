@@ -2,6 +2,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { EditorSession } from "./EditorSession";
+import { makeSessionView } from "./testSupport/sessionFixture";
 import { createSession, getDeploymentConfig, setBreakpoint } from "@/lib/apiClient";
 
 vi.mock("@/lib/apiClient", () => ({
@@ -20,7 +21,7 @@ beforeEach(() => {
 afterEach(() => { vi.clearAllMocks(); vi.unstubAllGlobals(); });
 
 it("hands the current buffer and gutter breakpoint to the full debugger before it can be stepped", async () => {
-  const session = { id: "session-from-editor", breakpoints: [] } as Awaited<ReturnType<typeof createSession>>["session"];
+  const session = makeSessionView({ id: "session-from-editor", breakpoints: [] });
   vi.mocked(createSession).mockResolvedValue({ session, issues: [] });
   vi.mocked(setBreakpoint).mockResolvedValue({ session });
   render(<EditorSession />);

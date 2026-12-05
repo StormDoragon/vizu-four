@@ -1,0 +1,26 @@
+# Overrides for a private, throwaway test project. Publish no host ports.
+services:
+  gateway:
+    ports: !reset []
+    networks:
+      gateway:
+        aliases: [vizu.test]
+  login:
+    depends_on: [issuer]
+  vizu:
+    image: vizu-four:local
+  issuer:
+    image: ghcr.io/dexidp/dex:v2.43.1
+    command: ["dex", "serve", "/etc/dex/vizu-fixture.yaml"]
+    volumes:
+      - ./dex.yaml:/etc/dex/vizu-fixture.yaml:ro
+    networks: [gateway]
+  client:
+    image: python:3.13-alpine
+    entrypoint: ["python", "/fixture/smoke.py", "--client"]
+    volumes:
+      - ./client:/fixture:ro
+    networks: [gateway]
+networks:
+  gateway:
+    internal: true

@@ -113,6 +113,7 @@ function getNestedString(obj: JsonValue, path: string[]): string {
 }
 
 export interface BuildContextsOptions {
+  recordRunnerOs?: boolean;
   /** Steps up to (not including) this index are visible in `steps.*`. */
   uptoStepIndex: number;
   /** Env as seen by the step currently being evaluated (see buildEnvForStep). */
@@ -222,7 +223,9 @@ export function buildEvalContext(
   // A self-referential `runs-on: ${{ runner.os }}` would read the
   // provisional value above; GitHub rejects that outright, so there is no
   // correct answer to preserve.
-  (contexts.runner as Record<string, JsonValue>).os = deriveRunnerOs(job["runs-on"], ctx);
+  const runnerOs = deriveRunnerOs(job["runs-on"], ctx);
+  (contexts.runner as Record<string, JsonValue>).os = runnerOs;
+  if (opts.recordRunnerOs && !job.uses) lane.runnerOs = runnerOs;
 
   return ctx;
 }

@@ -68,6 +68,8 @@ export type LaneStatus =
 export interface Lane {
   id: string;
   jobId: string;
+  /** Last runner.os resolved for job activation or a step, including matrix labels. */
+  runnerOs?: "Linux" | "Windows" | "macOS";
   matrix: MatrixCombo;
   status: LaneStatus;
   pointer: number;

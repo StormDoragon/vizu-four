@@ -280,7 +280,7 @@ function activateLane(session: DebugSession, lane: Lane): void {
     lanesForJob(session, dep).every((l) => l.jobResult === "success")
   );
   const effectiveEnv = resolveEffectiveEnv(session, lane, 0, undefined);
-  const evalCtx = buildEvalContext(session, lane, { uptoStepIndex: 0, effectiveEnv });
+  const evalCtx = buildEvalContext(session, lane, { uptoStepIndex: 0, effectiveEnv, recordRunnerOs: true });
   // There's no way to cancel a session from outside it (no cancel endpoint
   // exists), so cancelled() can never legitimately be true here - hardcoded
   // rather than threaded through as dead, always-false session state.
@@ -437,7 +437,7 @@ async function runStep(session: DebugSession, laneId: string): Promise<StepRunRe
   // Snapshotted now, while it is true. Everything this is composed from -
   // `$GITHUB_ENV` so far, What-If overrides - keeps changing afterwards.
   record.envBefore = { ...effectiveEnv };
-  const evalCtx = buildEvalContext(session, lane, { uptoStepIndex: stepIndex, effectiveEnv });
+  const evalCtx = buildEvalContext(session, lane, { uptoStepIndex: stepIndex, effectiveEnv, recordRunnerOs: true });
 
   record.ifExpr = step.if;
   const implicitSuccess = !evalCtx.status.anyFailure && !evalCtx.status.cancelled;

@@ -1,5 +1,19 @@
 # Prioritized Checklist — Vizu Debug & Release (`vizu-four`)
 
+## Self-hosted priorities
+
+The core stays free under MIT. Private team deployments take priority over hosted billing. The implementation and remaining acceptance work are tracked below.
+
+| Issue | Available in this change | Remaining work |
+| --- | --- | --- |
+| #19, #22 | OIDC-backed identities, encrypted saved workflows and breakpoints, named viewers and editors, revocation, recent sharing activity, and synthetic secret profiles | A shared live debugger and managed production secret sets |
+| #24, #27 | Docker Compose deployment, OIDC admission, local inference and a private team setup guide | Organization administration, comprehensive audit retention, SAML and billing |
+| #15, #16 | Read-only run replay, commit-pinned source, on-demand logs and a reviewable patch for a recorded retired-cache failure | Broader fix coverage and local re-execution from an imported run |
+| #18, #21 | Local nested-call exploration, explicit reusable-call mocks, and an editor extension with gutter breakpoint handoff | Full nested runtime input/output propagation |
+| #23 | Opt-in local failure-category counts with recurrence hints, pause, and erase controls | Cross-installation analysis would require a separate privacy decision |
+| #14, #25, #26 | Shared deployments run in simulation mode | Isolated action containers, cross-platform execution and microVM runners |
+| #20 | Core and private team access are free | Paid plans and billing are deferred |
+
 ## Shipping readiness update
 
 The public preview includes local release draft editing and include/exclude

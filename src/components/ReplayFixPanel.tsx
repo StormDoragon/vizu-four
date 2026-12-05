@@ -42,7 +42,7 @@ export function ReplayFixPanel({ replay, jobId, log, localWritesAllowed, getRead
     <button type="button" className={button} onClick={() => download(fix.diff)}>Download patch</button>
     {localWritesAllowed && draftEligible(replay) && <details><summary className="cursor-pointer text-sm font-medium text-ink">Open a draft pull request</summary>
       <form onSubmit={submit} className="mt-3 space-y-2">
-        <p className="text-xs text-ink-400">Vizu will create a new branch in {replay.source.repository} and a draft targeting {replay.branch}. It checks the branch tip and source file against this run first.</p>
+        <p className="text-xs text-ink-400">Vizu will create a new branch in {replay.source.repository} and a draft targeting {replay.branch}. It checks the branch tip and source file against this run first. GitHub may start the repository’s configured workflows when the branch or draft opens.</p>
         <label className="block text-sm text-ink">Separate fine-grained write token
           <input ref={password} type="password" required autoComplete="off" spellCheck={false} disabled={busy || !!result || !!handoff}
             className="mt-1 block w-full rounded border border-bg-border bg-bg-raised p-2" /></label>

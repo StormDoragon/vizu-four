@@ -87,6 +87,8 @@ jobs:
           });
           assert.ok(session.ok, await session.text());
           NODE
+      - name: Test private gateway sign-in with a disposable OIDC issuer
+        run: python3 scripts/private-oidc-smoke.py
       - if: failure()
         run: docker compose logs --no-color
       - if: always()

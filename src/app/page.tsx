@@ -96,7 +96,7 @@ export default function HomePage() {
   // running the debugger (this is local-first: browsers can't hand a server
   // a real filesystem path from a file picker, so a text field is the
   // honest UI for what's actually happening).
-  const [simulationOnly, setSimulationOnly] = useState(false);
+  const [simulationOnly, setSimulationOnly] = useState<boolean | null>(null);
   const [teamEnabled, setTeamEnabled] = useState<boolean | null>(null);
   const [aiProvider, setAiProvider] = useState<"local" | "claude" | null>(null);
   const [directory, setDirectory] = useState("");
@@ -117,7 +117,7 @@ export default function HomePage() {
         setAiProvider(c.aiProvider ?? (c.aiProviderEnabled ? "claude" : null));
       })
       .catch(() => {
-        setSimulationOnly(false);
+        setSimulationOnly(null);
         setAiProvider(null);
       });
   }, []);
@@ -244,7 +244,7 @@ export default function HomePage() {
               data-testid="condition-demo"
               className="rounded-md bg-status-running px-4 py-2 text-sm font-medium text-white hover:bg-blue-500 disabled:opacity-50"
             >
-              {betaDemoLoading ? "Starting…" : "Try the condition simulation — no signup"}
+              {betaDemoLoading ? "Starting…" : teamEnabled ? "Try the condition simulation" : "Try the condition simulation — no signup"}
             </button>
           )}
           <button
@@ -275,11 +275,11 @@ export default function HomePage() {
           role="note"
           className="rounded-lg border border-yellow-400/40 bg-yellow-400/10 p-4 text-sm text-yellow-100"
         >
-          <p className="font-semibold">Hosted simulation-only demo</p>
+          <p className="font-semibold">{teamEnabled ? "Private team simulation" : "Hosted simulation-only demo"}</p>
           <p className="mt-1 text-xs leading-relaxed text-yellow-100/80">
-            Pasted workflow data is processed on this demo server, and sessions may remain in
+            {teamEnabled ? "Each debugger session belongs to the signed-in operator. Save its source and breakpoints to team history to share it with named colleagues." : <>Pasted workflow data is processed on this demo server, and sessions may remain in
             memory for about two hours. Do not submit secrets, confidential workflows, or personal
-            data. Shell commands are not executed here.
+            data. Shell commands are not executed here.</>}
           </p>
           <p className="mt-2 flex gap-3 text-xs">
             <a
@@ -336,7 +336,7 @@ export default function HomePage() {
 
       <section className="rounded-lg border border-bg-border bg-bg-panel p-4">
         <h2 className="text-sm font-semibold text-ink">Open a workflow from the repo</h2>
-        {simulationOnly ? (
+        {simulationOnly === null ? <p className="mt-1 text-xs text-ink-500">Workspace browsing requires a verified local deployment.</p> : simulationOnly ? (
           <p className="mt-1 text-xs text-ink-500">
             Disabled in this deployment — real working-tree access is off along with{" "}
             <code>run:</code> execution.
@@ -450,12 +450,12 @@ export default function HomePage() {
             shows the command it would have run, and a mock decides its result.{" "}
             <code>uses:</code> actions are simulated. See the README for full scope.
           </>
-        ) : (
+        ) : simulationOnly === false ? (
           <>
             Local-first MVP: <code>run:</code> steps execute for real in a scratch workspace on
             this machine; <code>uses:</code> actions are simulated. See the README for full scope.
           </>
-        )}
+        ) : null}
       </footer>
     </main>
   );

@@ -92,8 +92,8 @@ export async function openCacheDraft(replay: RunReplay, jobId: number, log: stri
     await checkBase();
     const body = [
       "The recorded failed job reported that GitHub blocks the retired cache action. This one-line change uses the official cache v4.3.0 commit.",
-      "Source run: " + runUrl + "/attempts/" + replay.attempt + ".",
-      "Verified source commit: " + replay.sha + ".",
+      "Recorded run " + runUrl + "/attempts/" + replay.attempt,
+      "Verified against commit " + replay.sha + ".",
       "Review runner compatibility and run CI before merging. " + CACHE_MIGRATION,
     ].join("\n\n");
     const pr = await api("/pulls", { title, body, head, base: replay.branch, draft: true });
