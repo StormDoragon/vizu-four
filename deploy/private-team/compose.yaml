@@ -1,0 +1,78 @@
+name: vizu-team
+services:
+  gateway:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      VIZU_TEAM_HOST: ${VIZU_TEAM_HOST:?Set the public hostname}
+      VIZU_PROXY_KEY: ${VIZU_PROXY_KEY:?Generate a private gateway key}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [gateway]
+
+  login:
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6
+    restart: unless-stopped
+    environment:
+      OAUTH2_PROXY_PROVIDER: oidc
+      OAUTH2_PROXY_OIDC_ISSUER_URL: ${OIDC_ISSUER_URL:?Set the trusted OIDC issuer}
+      OAUTH2_PROXY_CLIENT_ID: ${OIDC_CLIENT_ID:?Set the OIDC client ID}
+      OAUTH2_PROXY_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:?Set the OIDC client secret}
+      OAUTH2_PROXY_REDIRECT_URL: https://${VIZU_TEAM_HOST}/oauth2/callback
+      OAUTH2_PROXY_COOKIE_SECRET: ${OIDC_COOKIE_SECRET:?Generate the cookie secret}
+      OAUTH2_PROXY_COOKIE_SECURE: "true"
+      OAUTH2_PROXY_COOKIE_SAMESITE: lax
+      OAUTH2_PROXY_SCOPE: openid email profile
+      OAUTH2_PROXY_AUTHENTICATED_EMAILS_FILE: /etc/vizu/members.txt
+      OAUTH2_PROXY_HTTP_ADDRESS: 0.0.0.0:4180
+      OAUTH2_PROXY_UPSTREAMS: http://vizu:3000/
+      OAUTH2_PROXY_REVERSE_PROXY: "true"
+      OAUTH2_PROXY_PASS_USER_HEADERS: "true"
+      OAUTH2_PROXY_PASS_BASIC_AUTH: "false"
+      OAUTH2_PROXY_PASS_ACCESS_TOKEN: "false"
+      OAUTH2_PROXY_PASS_AUTHORIZATION_HEADER: "false"
+      OAUTH2_PROXY_SKIP_PROVIDER_BUTTON: "true"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - ./members.txt:/etc/vizu/members.txt:ro
+    networks: [gateway, backend]
+
+  vizu:
+    build:
+      context: ../..
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      VIZU_TEAM_MODE: "1"
+      VIZU_DEMO_MODE: "1"
+      VIZU_TEAM_ORIGIN: https://${VIZU_TEAM_HOST}
+      VIZU_PROXY_KEY: ${VIZU_PROXY_KEY:?Generate a private gateway key}
+      VIZU_HISTORY_KEY: ${VIZU_HISTORY_KEY:?Generate the history encryption key}
+      VIZU_HISTORY_DIR: /var/lib/vizu
+      VIZU_LOCAL_AI_URL: ${VIZU_LOCAL_AI_URL:-}
+      VIZU_LOCAL_AI_MODEL: ${VIZU_LOCAL_AI_MODEL:-}
+      VIZU_LOCAL_AI_TOKEN: ${VIZU_LOCAL_AI_TOKEN:-}
+    volumes:
+      - history:/var/lib/vizu
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=128m
+      - /app/.next/cache:rw,nosuid,nodev,uid=1000,gid=1000,size=64m
+    networks: [backend]
+
+networks:
+  gateway: {}
+  backend:
+    internal: true
+volumes:
+  history: {}
+  caddy-data: {}
+  caddy-config: {}

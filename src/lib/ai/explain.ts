@@ -1,9 +1,12 @@
 import { maskSecrets, type SecretValues } from "../engine/masking";
 import { acquireAiCall, callTimeoutMs } from "./budget";
+import { configuredAiProvider, requestCompletion, type ModelSource } from "./provider";
+import type { FailureCategory } from "../failurePatterns";
 
 export type Confidence = "high" | "medium" | "low";
 
 export interface FailureCause {
+  category?: FailureCategory;
   title: string;
   detail: string;
   confidence: Confidence;
@@ -13,7 +16,7 @@ export interface FailureCause {
 export interface FailureExplanation {
   summary: string;
   causes: FailureCause[];
-  source: "heuristic" | "claude";
+  source: "heuristic" | ModelSource;
 }
 
 export interface ExplainInput {
@@ -31,6 +34,7 @@ export interface ExplainInput {
 }
 
 interface Rule {
+  category: FailureCategory;
   test: (combined: string, input: ExplainInput) => boolean;
   title: string;
   detail: string;
@@ -41,7 +45,7 @@ interface Rule {
 const RULES: Rule[] = [
   {
     test: (_c, i) => !!i.timedOut,
-    title: "Step timed out",
+    category: "timeout", title: "Step timed out",
     detail: "The step exceeded its timeout and was killed before it could finish.",
     suggestion:
       "Raise `timeout-minutes` if the work is just slow, or look for a hang - a prompt waiting on stdin, a network call with no timeout, or a stuck background process.",
@@ -49,21 +53,21 @@ const RULES: Rule[] = [
   },
   {
     test: (_c, i) => !!i.engineError?.includes("Could not evaluate expression"),
-    title: "An expression in this step failed to evaluate",
+    category: "expression", title: "An expression in this step failed to evaluate",
     detail: "One of the `${{ }}` expressions used by this step threw an error before the step could even run.",
     suggestion: "Check the expression playground against this step's context to find the exact bad reference.",
     confidence: "high",
   },
   {
     test: (_c, i) => !!i.engineError && /ENOENT|spawn.*ENOENT/i.test(i.engineError),
-    title: "Interpreter or command not found",
+    category: "command", title: "Interpreter or command not found",
     detail: "The shell/interpreter this step needs isn't available in this local environment.",
     suggestion: "Check the `shell:` field, or install the missing interpreter locally.",
     confidence: "high",
   },
   {
     test: (c) => /command not found/i.test(c) || /: not found\b/i.test(c),
-    title: "Command not found",
+    category: "command", title: "Command not found",
     detail: "A command the script invoked isn't installed, or isn't on PATH in this environment.",
     suggestion:
       "Install the tool locally (or via a setup-* step upstream) and confirm it's on PATH before this step runs.",
@@ -71,35 +75,35 @@ const RULES: Rule[] = [
   },
   {
     test: (c, i) => i.exitCode === 126 || /permission denied/i.test(c),
-    title: "Permission denied",
+    category: "permission", title: "Permission denied",
     detail: "The process couldn't access a file/command it needed, or the script isn't marked executable.",
     suggestion: "Check file permissions (`chmod +x`) and whether the command needs elevated privileges.",
     confidence: "medium",
   },
   {
     test: (c) => /ENOENT/i.test(c) && /no such file or directory/i.test(c),
-    title: "Missing file or directory",
+    category: "file", title: "Missing file or directory",
     detail: "The command referenced a path that doesn't exist in the workspace.",
     suggestion: "Check `working-directory`, and confirm any file this step depends on was actually produced earlier.",
     confidence: "medium",
   },
   {
     test: (c) => /cannot find module/i.test(c),
-    title: "Missing dependency",
+    category: "dependency", title: "Missing dependency",
     detail: "A required package isn't installed.",
     suggestion: "Confirm an install step (`npm ci`, `pip install`, etc.) ran before this step, in the right directory.",
     confidence: "medium",
   },
   {
     test: (c) => /npm err!/i.test(c) && /404/.test(c),
-    title: "Package not found",
+    category: "dependency", title: "Package not found",
     detail: "npm couldn't find a package/version, often from a typo or a private package without registry auth configured.",
     suggestion: "Double check the package name/version and registry configuration.",
     confidence: "medium",
   },
   {
     test: (c) => /authentication failed|could not read username|permission to .* denied/i.test(c),
-    title: "Missing or invalid credentials",
+    category: "credentials", title: "Missing or invalid credentials",
     detail:
       "A command needed a credential (git token, registry auth, cloud CLI login) that isn't configured for this local run.",
     suggestion:
@@ -113,14 +117,14 @@ const RULES: Rule[] = [
     // on any script that casually mentions the word "fail" in its own
     // output (e.g. an echoed error message), producing a misleading cause.
     test: (c) => /assertionerror|expect\(received\)|tests?:\s*\d+ failed/i.test(c) || /(^|\s)FAIL(\s|$)/.test(c),
-    title: "Test assertions failed",
+    category: "tests", title: "Test assertions failed",
     detail: "The test run itself failed one or more assertions rather than crashing outright.",
     suggestion: "Scroll to the first failing assertion in the output above - later failures are often cascades of the first.",
     confidence: "high",
   },
   {
     test: (_c, i) => i.exitCode === null,
-    title: "Process ended without an exit code",
+    category: "interrupted", title: "Process ended without an exit code",
     detail: "The step's process was killed or crashed abnormally rather than exiting normally.",
     confidence: "low",
   },
@@ -137,14 +141,14 @@ export function explainFailureHeuristic(input: ExplainInput): FailureExplanation
 
   if (input.ifWarning) {
     causes.push({
-      title: "This step's `if:` condition is always truthy",
+      category: "expression", title: "This step's `if:` condition is always truthy",
       detail: input.ifWarning,
       confidence: "high",
     });
   }
   if (input.ifError) {
     causes.push({
-      title: "This step's `if:` condition failed to evaluate",
+      category: "expression", title: "This step's `if:` condition failed to evaluate",
       detail: input.ifError,
       confidence: "high",
     });
@@ -153,7 +157,7 @@ export function explainFailureHeuristic(input: ExplainInput): FailureExplanation
   for (const rule of RULES) {
     if (rule.test(combined, input)) {
       causes.push({
-        title: rule.title,
+        title: rule.title, category: rule.category,
         detail: rule.detail,
         suggestion: rule.suggestion,
         confidence: rule.confidence,
@@ -199,6 +203,7 @@ export function maskExplainInput(input: ExplainInput, secrets: SecretValues): Ex
     stepName: maskSecrets(input.stepName, secrets),
     run: mask(input.run),
     uses: mask(input.uses),
+    shell: mask(input.shell),
     stdout: maskSecrets(input.stdout, secrets),
     stderr: maskSecrets(input.stderr, secrets),
     engineError: mask(input.engineError),
@@ -222,7 +227,7 @@ const CONFIDENCE_LEVELS: ReadonlySet<string> = new Set(["high", "medium", "low"]
  * confidence reads as "medium", and a reply with nothing usable left is
  * treated as no reply.
  */
-export function parseClaudeExplanation(text: string): FailureExplanation | null {
+export function parseClaudeExplanation(text: string, source: ModelSource = "claude"): FailureExplanation | null {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text.trim().replace(/^```(?:json)?/i, "").replace(/```$/, ""));
@@ -249,7 +254,7 @@ export function parseClaudeExplanation(text: string): FailureExplanation | null 
     });
     if (usable.length === 4) break;
   }
-  return usable.length > 0 ? { summary, causes: usable, source: "claude" } : null;
+  return usable.length > 0 ? { summary, causes: usable, source } : null;
 }
 
 function buildPrompt(input: ExplainInput): string {
@@ -270,8 +275,6 @@ function buildPrompt(input: ExplainInput): string {
   return parts.filter(Boolean).join("\n\n");
 }
 
-const DEFAULT_MODEL = "claude-sonnet-5";
-
 /**
  * Tries a live Claude call when `ANTHROPIC_API_KEY` is configured (never
  * required - this is an optional upgrade over the offline heuristics), and
@@ -286,32 +289,17 @@ const DEFAULT_MODEL = "claude-sonnet-5";
  * breaking.
  */
 export async function explainFailure(input: ExplainInput): Promise<FailureExplanation> {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) return explainFailureHeuristic(input);
+  const provider = configuredAiProvider();
+  if (!provider) return explainFailureHeuristic(input);
 
   const lease = acquireAiCall();
   if (typeof lease === "string") return explainFailureHeuristic(input);
 
   try {
-    const { default: Anthropic } = await import("@anthropic-ai/sdk");
-    const client = new Anthropic({ apiKey });
-    const message = await client.messages.create(
-      {
-        model: process.env.ANTHROPIC_MODEL || DEFAULT_MODEL,
-        max_tokens: 1024,
-        messages: [{ role: "user", content: buildPrompt(input) }],
-      },
-      // `timeout` resets on every retry, so the SDK's own retries (up to 3
-      // HTTP attempts for one logical call by default) could take up to 3x
-      // this long - a hung/slow provider held a concurrency slot for
-      // multiples of the configured budget instead of at most it. `signal`
-      // aborts the whole operation, retries included, once the deadline
-      // passes, so this is what actually bounds one logical call.
-      { signal: AbortSignal.timeout(callTimeoutMs()) }
-    );
-    const textBlock = message.content.find((b): b is { type: "text"; text: string } => b.type === "text");
-    if (!textBlock) return explainFailureHeuristic(input);
-    return parseClaudeExplanation(textBlock.text) ?? explainFailureHeuristic(input);
+    const text = await requestCompletion(provider, {
+      content: buildPrompt(input), maxTokens: 1024,
+    }, AbortSignal.timeout(callTimeoutMs()));
+    return (text && parseClaudeExplanation(text, provider.source)) || explainFailureHeuristic(input);
   } catch {
     return explainFailureHeuristic(input);
   } finally {

@@ -33,7 +33,7 @@ import {
 import { EngineError } from "./errors";
 import { configMapSizeError } from "./validateRequest";
 import { defaultRunConfig } from "./defaults";
-import { isSimulationOnly } from "../deployment";
+import { isPrivateTeam, isSimulationOnly } from "../deployment";
 import {
   breakpointKey,
   mockOutputsKey,
@@ -177,6 +177,7 @@ function expandWithinLimits(workflow: WorkflowFile): Map<string, MatrixCombo[]> 
 export function createSession(opts: CreateSessionOptions): DebugSession {
   const combosByJob = expandWithinLimits(opts.workflow);
   const config: RunConfig = { ...defaultRunConfig(opts.workflow), ...opts.config };
+  if (isPrivateTeam()) config.secrets = {};
   const session: DebugSession = {
     id: randomUUID(),
     ownerId: opts.ownerId,
@@ -321,7 +322,10 @@ function activateLane(session: DebugSession, lane: Lane): void {
 
 function finalizeLaneOutputs(session: DebugSession, lane: Lane): void {
   const job = session.workflow.jobs[lane.jobId];
-  if (job.outputs) {
+  if (job.uses) {
+    // A mocked workflow_call returns job outputs directly to its caller's needs context.
+    lane.outputs = { ...lane.steps[0]?.outputs };
+  } else if (job.outputs) {
     const effectiveEnv = resolveEffectiveEnv(session, lane, lane.steps.length, undefined);
     const evalCtx = buildEvalContext(session, lane, {
       uptoStepIndex: lane.steps.length,
@@ -544,6 +548,15 @@ async function runStep(session: DebugSession, laneId: string): Promise<StepRunRe
       lane.env = { ...lane.env, ...runResult.envAdditions };
       lane.extraPath = [...runResult.pathAdditions, ...lane.extraPath];
     }
+  } else if (job.uses) {
+    const mock = session.mockOutputs[mockOutputsKey(lane.jobId, step.key)];
+    record.simulated = true;
+    record.outcome = mock ? "success" : "failure";
+    record.exitCode = mock ? 0 : null;
+    record.simulationNote = mock
+      ? "The mock supplies this reusable workflow's result and job outputs."
+      : "Debug needs a mock for this reusable workflow. Use Calls to inspect its local jobs and steps.";
+    if (mock) applyStepMock(record, mock, secretsToMask(session.config.secrets, session.retiredSecretValues));
   } else if (step.uses !== undefined) {
     const withInputs: Record<string, JsonValue> = {};
     for (const [k, v] of Object.entries(step.with ?? {})) {
@@ -802,7 +815,7 @@ export function setMockOutputs(
   // the last row would leave an empty mock that still suppresses execution.
   const changesNothing =
     !mock ||
-    (Object.keys(mock.outputs ?? {}).length === 0 &&
+    (!findWorkflowJob(session, jobId)?.uses && Object.keys(mock.outputs ?? {}).length === 0 &&
       (mock.exitCode === undefined || mock.exitCode === 0) &&
       !mock.stderr);
   if (changesNothing) {

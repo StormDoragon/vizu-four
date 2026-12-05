@@ -49,7 +49,7 @@ export interface ReleaseChange {
 
 export interface ReleaseAnalysis extends Omit<ReleaseCollection, "commits"> {
   changes: ReleaseChange[];
-  source: "deterministic" | "claude";
+  source: "deterministic" | "claude" | "local";
 }
 
 export interface ReleaseResult {

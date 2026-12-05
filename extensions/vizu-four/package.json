@@ -1,0 +1,30 @@
+{
+  "name": "vizu-four",
+  "displayName": "Vizu Four Workflow Debugger",
+  "description": "Open the active GitHub Actions workflow in a local Vizu Four simulation with editor breakpoints.",
+  "version": "0.1.0",
+  "publisher": "StormDoragon",
+  "license": "MIT",
+  "type": "module",
+  "engines": { "vscode": "^1.96.0" },
+  "main": "./extension.mjs",
+  "extensionKind": ["ui"],
+  "capabilities": { "untrustedWorkspaces": { "supported": true } },
+  "contributes": {
+    "commands": [{ "command": "vizuFour.openWorkflow", "title": "Vizu Four: Debug Current Workflow" }],
+    "breakpoints": [{ "language": "yaml" }, { "language": "github-actions-workflow" }],
+    "menus": {
+      "editor/title": [{ "command": "vizuFour.openWorkflow", "when": "resourcePath =~ /\\.github[\\\\/]workflows[\\\\/].*\\.ya?ml$/i", "group": "navigation" }]
+    },
+    "configuration": {
+      "title": "Vizu Four",
+      "properties": {
+        "vizuFour.port": {
+          "type": "integer", "default": 3000, "minimum": 1, "maximum": 65535,
+          "scope": "machine", "description": "Port of the local Vizu Four simulation server."
+        }
+      }
+    }
+  },
+  "dependencies": { "js-yaml": "^4.3.2" }
+}

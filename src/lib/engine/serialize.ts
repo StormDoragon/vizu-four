@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { isSimulationOnly } from "../deployment";
+import { isPrivateTeam, isSimulationOnly } from "../deployment";
 import type { JsonValue, ParseIssue } from "../workflow/types";
 import { buildJobGraph } from "../workflow/graph";
 import { expandMatrix, type MatrixCombo } from "../workflow/matrix";
@@ -69,6 +69,7 @@ export interface SessionView {
   /** True when this deployment never spawns `run:` steps, so the UI can say
    * so rather than letting someone read simulated successes as real ones. */
   simulationOnly: boolean;
+  teamSecretProfiles?: boolean;
   /** True when `run:` steps in this session execute against a real
    * directory on disk the user opted into, not a disposable scratch dir -
    * the UI shows this so a real write is never mistaken for a throwaway one. */
@@ -174,6 +175,7 @@ export function toSessionView(session: DebugSession): SessionView {
     parseIssues: session.parseIssues,
     workflowHash: createHash("sha256").update(session.workflow.raw).digest("hex").slice(0, 16),
     simulationOnly: isSimulationOnly(),
+      ...(isPrivateTeam() && { teamSecretProfiles: true }),
     usesRealWorkspace: session.usesRealWorkspace,
     awaitingExecutionConsent: session.awaitingExecutionConsent,
   };

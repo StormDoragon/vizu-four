@@ -54,3 +54,40 @@ jobs:
 
       - name: Smoke-test production server
         run: node scripts/production-smoke.mjs
+
+      - name: Verify private team access and persistent history
+        if: matrix.suite == 'full'
+        run: node scripts/private-team-smoke.mjs
+
+  self-host:
+    name: Self-hosted simulation and private-team configuration
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate both deployment profiles
+        run: |
+          docker compose config --quiet
+          docker compose --env-file deploy/private-team/example.env -f deploy/private-team/compose.yaml config --quiet
+          docker run --rm -e VIZU_TEAM_HOST=vizu.example.test -e VIZU_PROXY_KEY=$(printf 'ab%.0s' {1..32}) -v "$PWD/deploy/private-team/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.11.9-alpine caddy validate --config /etc/caddy/Caddyfile
+      - name: Build and start the offline debugger
+        run: docker compose up --build --detach --wait --wait-timeout 120
+      - name: Verify simulation and bundled workflows
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          const cfg = await (await fetch('http://127.0.0.1:3000/api/config')).json();
+          assert.equal(cfg.simulationOnly, true);
+          assert.equal(cfg.aiProviderEnabled, false);
+          const {examples} = await (await fetch('http://127.0.0.1:3000/api/examples')).json();
+          assert.ok(examples.some(example => example.name === '03-needs-chain.yml'));
+          const session = await fetch('http://127.0.0.1:3000/api/sessions', {
+            method: 'POST', headers: {'Content-Type':'application/json'},
+            body: JSON.stringify({workflowYaml: examples[0].content}),
+          });
+          assert.ok(session.ok, await session.text());
+          NODE
+      - if: failure()
+        run: docker compose logs --no-color
+      - if: always()
+        run: docker compose down

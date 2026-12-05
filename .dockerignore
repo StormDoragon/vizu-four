@@ -1,0 +1,14 @@
+# Only send build inputs. Operator settings, credentials, history, and local dependencies stay on the host.
+**
+!package.json
+!package-lock.json
+!next.config.mjs
+!postcss.config.js
+!tailwind.config.ts
+!tsconfig.json
+!vitest.setup.ts
+!LICENSE
+!src/
+!src/**
+!examples/
+!examples/**

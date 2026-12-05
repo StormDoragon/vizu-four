@@ -5,8 +5,11 @@ import type { ControlAction } from "@/lib/apiClient";
 import { controlAvailability, shortcutHint } from "./keyboardShortcuts";
 import { ThemeToggle } from "./ThemeToggle";
 import { ModuleNav } from "./ModuleNav";
+import Link from "next/link";
 
 export function TopBar({
+  teamEnabled = false,
+  historyId,
   session,
   busy,
   failureCount,
@@ -19,6 +22,8 @@ export function TopBar({
   focusedLabel,
   onClearFocus,
 }: {
+  teamEnabled?: boolean;
+  historyId?: string | null;
   session: SessionView;
   busy: boolean;
   failureCount: number;
@@ -39,7 +44,7 @@ export function TopBar({
 
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-bg-border bg-bg-panel px-4 py-2">
-      <ModuleNav active="debug" />
+      <ModuleNav active="debug" teamEnabled={teamEnabled} />
       <button onClick={onNewSession} className="text-sm text-ink-400 hover:text-ink">
         ← New session
       </button>
@@ -112,7 +117,10 @@ export function TopBar({
           />
           pause on failure
         </label>
-        <button
+        {teamEnabled ? <Link className="rounded-md border border-bg-border px-2 py-1.5 text-xs text-status-running"
+          href={historyId ? "/history/" + encodeURIComponent(historyId) : "/history/new?session=" + encodeURIComponent(session.id)}>
+          {historyId ? "Saved workflow" : "Save to team history"}
+        </Link> : <button
           onClick={onShare}
           data-testid="share-toggle"
           title="Share this session"
@@ -120,7 +128,7 @@ export function TopBar({
           className="rounded-md border border-bg-border bg-bg-raised px-2 py-1.5 text-xs font-medium text-ink-400 hover:border-status-running hover:text-ink-100"
         >
           🔗
-        </button>
+        </button>}
         <button
           onClick={onToggleHelp}
           data-testid="shortcuts-help-toggle"

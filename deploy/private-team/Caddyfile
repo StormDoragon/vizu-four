@@ -1,0 +1,11 @@
+{$VIZU_TEAM_HOST} {
+    reverse_proxy login:4180 {
+        # The login service sets the verified email on the authenticated upstream request.
+        header_up -X-Forwarded-Email
+        header_up -X-Forwarded-User
+        header_up -X-Forwarded-Preferred-Username
+        header_up -Authorization
+        header_up X-Vizu-Proxy-Key {$VIZU_PROXY_KEY}
+        header_down -X-Vizu-Proxy-Key
+    }
+}

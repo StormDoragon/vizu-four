@@ -3,6 +3,7 @@ import path from "node:path";
 import fs from "node:fs/promises";
 import { NextResponse } from "next/server";
 import { parseWorkflow } from "@/lib/workflow/parser";
+import { parseBreakpointSelection } from "@/lib/workflow/breakpointSelection";
 import { createSession } from "@/lib/engine/session";
 import { EngineError } from "@/lib/engine/errors";
 import { releaseSessionSlot, reserveSessionSlot, saveSession } from "@/lib/engine/store";
@@ -25,6 +26,7 @@ export const dynamic = "force-dynamic";
 
 interface CreateSessionBody {
   workflowYaml?: string;
+  breakpoints?: string[];
   sourcePath?: string;
   config?: Partial<RunConfig>;
   /** Opt-in: run this session's `run:` steps against a real directory on
@@ -122,6 +124,8 @@ export async function POST(req: Request) {
     if (!workflow) {
       return errorResponse(400, "Workflow failed to parse", { issues });
     }
+    const breakpoints = parseBreakpointSelection(workflow, body.breakpoints);
+    if (!breakpoints) return errorResponse(400, "Choose up to 128 distinct breakpoints on steps in this workflow.");
 
     const workspaceDir =
       realWorkspaceDir ?? (await fs.mkdtemp(path.join(os.tmpdir(), "actions-debugger-ws-")));
@@ -145,6 +149,7 @@ export async function POST(req: Request) {
       if (err instanceof EngineError) return errorResponse(400, err.message);
       throw err;
     }
+    session.breakpoints = new Set(breakpoints);
     saveSession(session);
 
     return NextResponse.json({ session: toSessionView(session), issues });

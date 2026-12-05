@@ -17,7 +17,7 @@ Because of that, **Vercel / Netlify serverless is a poor fit** (no sticky proces
 | [Railway](https://railway.app) | Simple `npm run build && npm start`, free tier often enough for a demo |
 | [Fly.io](https://fly.io) | Good for a small always-on VM |
 | [Render](https://render.com) | Web Service, Node environment |
-| Any VPS / Docker | `node server` or the Dockerfile below |
+| Any VPS / Docker | Self-hosted Compose, or a single Node process behind a proxy. |
 
 ## Render quickstart (recommended: free, one instance, no card)
 
@@ -52,7 +52,7 @@ free tier never runs.
 
 - Node.js **20+**
 - Unix-like environment with `bash` on `PATH` (matches GitHub's default shell)
-- Outbound network only if you set `ANTHROPIC_API_KEY` for richer failure explanations
+- Core Debug can run offline. GitHub-backed features need access to GitHub. Optional model-assisted features need access to the operator's configured model.
 
 ## Build & run (production)
 
@@ -68,7 +68,9 @@ npm start
 | Variable | Required | Purpose |
 |----------|----------|---------|
 | `PORT` | No | Listen port (default `3000`) |
-| `ANTHROPIC_API_KEY` | No | Enables live Claude upgrades for failure explanations; heuristic fallback always works |
+| `ANTHROPIC_API_KEY` | No | Enables optional Claude calls on deployments that permit cloud AI. Private-team mode ignores this key. |
+| `VIZU_LOCAL_AI_URL`, `VIZU_LOCAL_AI_MODEL` | No | Internal chat-completions endpoint and model ID for Debug explanations and Release wording. |
+| `VIZU_LOCAL_AI_TOKEN` | No | Bearer credential for the internal model. |
 | `VIZU_DEMO_MODE` | **Yes, on any shared or publicly-reachable host** | Set to `1` to disable real `run:` execution (simulation-only). See the security note below — this is not optional once anyone but you can reach the instance. |
 | `VIZU_AI_MAX_CALLS_PER_WINDOW` | No | Live Claude calls allowed per 10 minutes, instance-wide (default `200`) |
 | `VIZU_AI_MAX_CONCURRENT` | No | Live Claude calls allowed in flight at once (default `4`) |
@@ -96,20 +98,46 @@ being read as "unlimited", so a typo cannot silently remove the bound.
 Per-visitor rate limits on the endpoint are separate and always on, so one
 visitor cannot consume the whole instance budget before anyone else can.
 
-## Docker (optional)
+## Self-host the debugger with Docker Compose
 
-```dockerfile
-FROM node:20-bookworm-slim
-WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends bash && rm -rf /var/lib/apt/lists/*
-COPY package.json package-lock.json ./
-RUN npm ci
-COPY . .
-RUN npm run build
-ENV NODE_ENV=production
-EXPOSE 3000
-CMD ["npm", "start"]
+From the repository root on a machine with Docker Engine and Compose v2, start one instance.
+
+```sh
+docker compose up --build --detach --wait
+docker compose ps
 ```
+
+Open <http://127.0.0.1:3000>, choose the bundled condition simulation, and step through its jobs. The health probe reads `/api/config` and checks that simulation is enabled. Set `VIZU_PORT` to change the host port. To shut down, run `docker compose down`.
+
+The default service binds to loopback and runs as the unprivileged Node user. Its root filesystem is read-only, with disposable storage for sessions and caches. Workflow steps are simulated. The image includes the example workflows and disables Next.js telemetry. Running sessions are process-local and end when the instance restarts. For a shared deployment with authenticated access, see the [private-team deployment guide](docs/private-team.md).
+
+### Run an internal model
+
+Both failure explanations and optional Release wording support an operator-managed endpoint that implements the OpenAI-compatible chat completions protocol. Set the exact endpoint URL and the model identifier served there, then recreate the app. For example, put the following in a local Compose `.env` with the correct internal hostname and model for your installation.
+
+```dotenv
+VIZU_LOCAL_AI_URL=http://inference.internal:8080/v1/chat/completions
+VIZU_LOCAL_AI_MODEL=my-internal-model
+```
+
+The hostname must resolve inside the container. An optional `VIZU_LOCAL_AI_TOKEN` supplies the endpoint's bearer credential. Restrict access to any credentials file and use TLS across untrusted links. The app sends a non-streaming chat request, enforces its existing shared request budget and timeout, and accepts validated JSON content from a completed response. The UI identifies self-hosted output. When a local model is unavailable, the application uses its built-in analysis. Configuring a local model prevents cloud fallback.
+
+### Offline operations and licensing
+
+Build the image on a connected machine, save it, and transfer the image archive plus `compose.yaml` using your organization's software-distribution process. On the destination, load the image and start without building or pulling.
+
+```sh
+# On the build machine
+docker compose build
+docker save --output vizu-four.tar vizu-four:local
+# On the destination
+docker load --input vizu-four.tar
+docker compose up --no-build --pull never --detach --wait
+```
+
+Core Debug works with the bundled workflows or pasted YAML, local heuristics, and no external network access. Release comparisons and importing a GitHub run require GitHub connectivity. Select an internal model when optional generated text must stay inside your network, and control egress at the deployment boundary. The model server's operator controls its logs and retention.
+
+Vizu Four uses the MIT license. Keep the copyright and license notice when distributing copies. Review the base image, bundled dependencies and any model weights under their own licenses. The free self-hosted service requires no subscription. [Repository license](LICENSE)
 
 ## After deploy
 

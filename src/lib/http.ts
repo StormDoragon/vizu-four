@@ -26,7 +26,7 @@ export const MAX_REQUEST_BODY_BYTES = 4 * 1024 * 1024;
  * Checking only the header would be no bound at all, since nothing obliges a
  * client to send an honest one.
  */
-async function readBoundedText(req: Request, maxBytes: number, signal?: AbortSignal): Promise<string | null> {
+async function readBoundedText(req: Request | Response, maxBytes: number, signal?: AbortSignal): Promise<string | null> {
   if (signal?.aborted) return null;
   const declared = Number(req.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > maxBytes) return null;
@@ -87,7 +87,7 @@ async function readBoundedText(req: Request, maxBytes: number, signal?: AbortSig
  * body cannot be used", and both are the client's fault. Keeping one failure
  * mode is what lets the bound live here instead of in nine routes.
  */
-export async function readJsonBody<T>(req: Request, maxBytes = MAX_REQUEST_BODY_BYTES, signal?: AbortSignal): Promise<T | null> {
+export async function readJsonBody<T>(req: Request | Response, maxBytes = MAX_REQUEST_BODY_BYTES, signal?: AbortSignal): Promise<T | null> {
   const text = await readBoundedText(req, maxBytes, signal);
   if (text === null) return null;
   try {

@@ -1,5 +1,16 @@
 # Vizu Four — visual GitHub Actions simulation
 
+Use Vizu Four to step through a workflow, replay a recorded GitHub Actions failure, or share a saved investigation with named teammates on your own infrastructure. The core and private-team features are free under the MIT license.
+
+| Start here | What you can do |
+| --- | --- |
+| **Team history** at `/history` on a private instance | Sign in with your organization's OIDC provider. Save workflow YAML and breakpoints, grant viewer or editor access, and resume a fresh simulation. [Private team setup](docs/private-team.md) |
+| **Replay** at `/replay` | Open a GitHub Actions run, jump to its first recorded failure, inspect the workflow at its commit, and step through job results. Reconstructed context is marked approximate. |
+| **Calls** at `/calls` | Select a local repository folder to follow nested reusable workflows and composite actions. The explorer shows input and output bindings alongside their source. |
+| **VS Code and Cursor** | Open the current YAML in the local debugger and carry over editor gutter breakpoints. [Extension setup](extensions/vizu-four/README.md) |
+
+To try a self-hosted simulator, run `docker compose up --build` and open `http://127.0.0.1:3000`. For shared access, use the private team profile with HTTPS and sign-in.
+
 **[Try the public condition simulation — no signup required](https://vizu-four.onrender.com/).**
 Click **Try the condition simulation — no signup**. In Expressions, evaluate
 `vars.RUN_CHECK == 'true'` to see why the step is skipped. Set
@@ -25,7 +36,7 @@ Before using or deploying it, read [SECURITY.md](./SECURITY.md),
 production secrets or confidential workflow data into the public demo or a
 share link.
 
-## Status (October 2026)
+## October 2026 public beta history
 
 | Layer | State |
 |-------|--------|
@@ -287,8 +298,8 @@ failure explanation.
 classification with evidence links, technical and customer Markdown notes,
 opt-in AI wording, and an offline evaluation harness.
 
-**Not built:** container action execution, GitHub run import, IDE extensions,
-team/SSO/billing, Windows/macOS runner emulation; for Release, private
+**Additional roadmap work:** container action execution, native cross-platform
+runner emulation, microVM isolation, and enterprise billing. For Release, private
 repositories, a GitHub App, persistence, webhooks, hosted changelogs, and
 automatic publishing. Full scope notes and expression divergences remain in
 git history, [docs/history.md](./docs/history.md), and

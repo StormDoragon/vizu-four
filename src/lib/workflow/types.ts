@@ -38,6 +38,10 @@ export interface MatrixDefinition {
 export interface WorkflowJob {
   id: string;
   name?: string;
+  /** Job-level reusable workflow reference, separate from step-level actions. */
+  uses?: string;
+  /** Expose only the binding names for structural inspection. */
+  callSecrets?: string[] | "inherit";
   needs: string[];
   "runs-on": JsonValue;
   if?: string;

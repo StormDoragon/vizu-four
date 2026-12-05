@@ -35,7 +35,7 @@ const MAX_YAML_NODES = 20_000;
  * anything downstream walks it. Iterative rather than recursive so a deeply
  * (rather than widely) nested document can't exhaust the call stack first.
  */
-function assertBoundedYamlStructure(doc: unknown): void {
+export function assertBoundedYamlStructure(doc: unknown): void {
   const stack: unknown[] = [doc];
   let remaining = MAX_YAML_NODES;
   while (stack.length > 0) {
@@ -215,8 +215,16 @@ function parseJob(
     issues.push({ severity: "error", message: `jobs.${jobId} is not a mapping` });
     return null;
   }
+  const uses = typeof raw.uses === "string" && raw.uses.trim() ? raw.uses : undefined;
   const stepsRaw = Array.isArray(raw.steps) ? raw.steps : [];
-  if (!Array.isArray(raw.steps)) {
+  if (uses && raw.steps !== undefined) {
+    issues.push({ severity: "error", message: `jobs.${jobId} cannot declare both uses and steps` });
+  } else if (uses) {
+    issues.push({
+      severity: "warning",
+      message: `jobs.${jobId} calls ${uses}. Explore its local sources in Calls, or mock its result in Debug.`,
+    });
+  } else if (!Array.isArray(raw.steps)) {
     issues.push({
       severity: "warning",
       message: `jobs.${jobId}.steps is missing or not a list; treating as empty`,
@@ -227,8 +235,11 @@ function parseJob(
       message: `jobs.${jobId}.steps is empty; this job will be treated as an immediate success`,
     });
   }
-  const steps: WorkflowStep[] = [];
-  stepsRaw.forEach((s, i) => {
+  const steps: WorkflowStep[] = uses ? [{
+    key: "workflow-call", name: `Call ${uses}`, uses, index: 0,
+    with: isPlainObject(raw.with) ? raw.with as Record<string, JsonValue> : undefined,
+  }] : [];
+  if (!uses) stepsRaw.forEach((s, i) => {
     const step = parseStep(s, i, jobId, issues);
     if (step) steps.push(step);
   });
@@ -238,6 +249,9 @@ function parseJob(
   return {
     id: jobId,
     name: typeof raw.name === "string" ? raw.name : undefined,
+    uses,
+    callSecrets: uses && raw.secrets === "inherit" ? "inherit" :
+      uses && isPlainObject(raw.secrets) ? Object.keys(raw.secrets) : undefined,
     needs: asStringArray(raw.needs),
     "runs-on": (raw["runs-on"] as JsonValue) ?? "ubuntu-latest",
     if: asIfExpr(raw.if),

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { applyWhatIf } from "@/lib/apiClient";
 import type { SessionView } from "@/lib/engine/serialize";
 import { KeyValueEditor, rowsToRecord, type KeyValueRow } from "./KeyValueEditor";
+import { TeamSecretProfiles } from "./TeamSecretProfiles";
 
 export function WhatIfPanel({
   session,
@@ -19,7 +20,7 @@ export function WhatIfPanel({
    * re-enter rather than as restored overrides. */
   suggestedSecretNames: string[];
   persist: boolean;
-  onTogglePersist: (next: boolean) => void;
+  onTogglePersist?: (next: boolean) => void;
 }) {
   const [envRows, setEnvRows] = useState<KeyValueRow[]>(
     Object.entries(session.config.envOverrides).map(([key, value]) => ({ key, value }))
@@ -92,7 +93,7 @@ export function WhatIfPanel({
       for (const key of shownKeys.secrets) {
         if (!currentSecretKeys.has(key)) secrets[key] = null;
       }
-      if (Object.keys(secrets).length > 0) patch.secrets = secrets;
+      if (!session.teamSecretProfiles && Object.keys(secrets).length > 0) patch.secrets = secrets;
 
       const { session: updated } = await applyWhatIf(session.id, patch);
       // What the rows show is now on the session, so it is what a later
@@ -113,14 +114,15 @@ export function WhatIfPanel({
 
   return (
     <div className="space-y-4">
-      <p className="text-xs text-ink-500">
+      {session.teamSecretProfiles ? <p className="text-xs text-ink-500">Override environment variables and workflow vars for this session.</p> : <p className="text-xs text-ink-500">
         Override env vars, vars, or provide local secret values without touching the workflow
         file or pushing a commit. <strong className="text-ink-400">Secret values are never
         stored</strong> — they stay in the server process for this session only.
-      </p>
+      </p>}
       <KeyValueEditor testId="env" title="Env overrides" rows={envRows} setRows={setEnvRows} />
       <KeyValueEditor testId="vars" title="Vars" rows={varRows} setRows={setVarRows} />
-      <KeyValueEditor testId="secrets" title="Secrets (local only)" rows={secretRows} setRows={setSecretRows} />
+      {session.teamSecretProfiles ? <TeamSecretProfiles key={session.id} session={session} onApplied={onApplied} /> :
+        <KeyValueEditor testId="secrets" title="Secrets (local only)" rows={secretRows} setRows={setSecretRows} />}
       <button
         onClick={apply}
         disabled={applying}
@@ -131,7 +133,7 @@ export function WhatIfPanel({
       </button>
       {message && <p className="text-xs text-ink-400">{message}</p>}
 
-      <div className="border-t border-bg-border pt-3">
+      {onTogglePersist && <div className="border-t border-bg-border pt-3">
         <label className="flex items-start gap-2 text-xs text-ink-400">
           <input
             type="checkbox"
@@ -146,7 +148,7 @@ export function WhatIfPanel({
             names, so the rows come back for you to re-enter.
           </span>
         </label>
-      </div>
+      </div>}
     </div>
   );
 }
