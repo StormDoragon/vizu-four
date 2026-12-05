@@ -27,6 +27,22 @@ function panel(session: ReturnType<typeof makeSessionView>) {
 }
 
 describe("WhatIfPanel", () => {
+  it("applies only a profile name in private team mode and hides manual secret fields", async () => {
+    const session = makeSessionView({teamSecretProfiles: true});
+    const send = vi.spyOn(apiClient, "request")
+      .mockResolvedValueOnce({profiles: ["release"]})
+      .mockResolvedValueOnce({session});
+    render(panel(session));
+    expect(screen.queryByTestId("kv-add-secrets")).toBeNull();
+    expect(await screen.findByRole("option", {name:"release"})).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("combobox", {name:"Simulation secret profile"}), {target:{value:"release"}});
+    fireEvent.click(screen.getByRole("button", {name:"Apply profile"}));
+    await waitFor(() => expect(send).toHaveBeenCalledWith(
+      `/api/sessions/${session.id}/secret-profiles`, {method:"POST", body:'{"profile":"release"}'},
+    ));
+    expect(await screen.findByText("Profile applied to subsequent steps.")).toBeInTheDocument();
+  });
+
   it("deletes an override whose row was removed", async () => {
     const applyWhatIf = vi
       .spyOn(apiClient, "applyWhatIf")

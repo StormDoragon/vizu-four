@@ -8,7 +8,7 @@ import { ThemeToggle } from "./ThemeToggle";
 import { applyReleaseEdits, type ChangeEdit } from "@/lib/release/review";
 import { renderNotes } from "@/lib/release/analysis";
 
-export function ReleaseApp() {
+export function ReleaseApp({ provider = "claude", teamEnabled = false }: { provider?: "claude" | "local" | null; teamEnabled?: boolean }) {
   const [repository, setRepository] = useState("");
   const [base, setBase] = useState("");
   const [head, setHead] = useState("main");
@@ -55,7 +55,7 @@ export function ReleaseApp() {
   const inputClass = "mt-2 w-full rounded-md border border-bg-border bg-bg-panel p-3 text-ink focus:border-status-running focus:outline-none";
 
   return <main className="mx-auto flex min-h-screen max-w-5xl flex-col gap-6 px-6 py-10">
-    <header className="flex items-center justify-between gap-4"><ModuleNav active="release" /><ThemeToggle /></header>
+    <header className="flex flex-wrap items-center justify-between gap-4"><ModuleNav active="release" teamEnabled={teamEnabled} /><ThemeToggle /></header>
     <div><p className="text-sm text-ink-400">Vizu / Release</p><h1 className="mt-2 text-3xl font-semibold text-ink">Understand what shipped.</h1>
       <p className="mt-3 max-w-2xl text-ink-300">Turn a public GitHub comparison into technical and customer release notes, with sources behind every change.</p></div>
     <form onSubmit={submit} className="rounded-xl border border-bg-border bg-bg-raised p-5">
@@ -66,7 +66,7 @@ export function ReleaseApp() {
           <label className="block text-sm text-ink">Head ref<input required maxLength={200} value={head} onChange={e => setHead(e.target.value)} placeholder="main" className={inputClass} /></label>
         </div>
         <p className="text-xs text-ink-400">Up to 40 commits. Head must descend from base. Public metadata only; never enter credentials. Nothing is published or saved to a database.</p>
-        <label className="flex items-start gap-2 text-sm text-ink-200"><input type="checkbox" checked={useAi} onChange={e => setUseAi(e.target.checked)} className="mt-1" /><span>Improve wording with AI when available. This sends eligible public change titles to Anthropic. Without AI, deterministic notes still work.</span></label>
+        <label className="flex items-start gap-2 text-sm text-ink-200"><input type="checkbox" checked={useAi} disabled={!provider} onChange={e => setUseAi(e.target.checked)} className="mt-1" /><span>{provider ? `Improve wording with AI when available. This sends eligible public change titles to ${provider === "local" ? "the operator’s self-hosted model" : "Anthropic"}. Without AI, deterministic notes still work.` : "No model configured. Release notes use deterministic wording."}</span></label>
         <button type="submit" className="rounded-md bg-status-running px-5 py-2.5 font-medium text-white disabled:opacity-50">{busy ? "Analyzing changes…" : "Analyze release"}</button>
       </fieldset>
       {busy && <p role="status" className="mt-3 text-sm text-ink-300">Collecting commits and pull requests, then preparing your draft…</p>}
@@ -75,7 +75,7 @@ export function ReleaseApp() {
     {result && <>
       <section aria-label="Release summary" className="space-y-3">
         <h2 className="text-xl font-semibold text-ink">{result.analysis.changes.filter(c => c.releaseWorthy).length} release-worthy / {result.analysis.changes.length} changes</h2>
-        <p className="text-sm text-ink-300">{result.analysis.repository} · {result.analysis.baseSha.slice(0, 7)} → {result.analysis.headSha.slice(0, 7)} · {result.analysis.source === "claude" ? "AI-assisted draft" : "Deterministic draft"}</p>
+        <p className="text-sm text-ink-300">{result.analysis.repository} · {result.analysis.baseSha.slice(0, 7)} → {result.analysis.headSha.slice(0, 7)} · {result.analysis.source === "local" ? "Self-hosted AI draft" : result.analysis.source === "claude" ? "AI-assisted draft" : "Deterministic draft"}</p>
         <a className="text-sm text-status-running underline" href={result.analysis.compareUrl} target="_blank" rel="noreferrer">View comparison on GitHub</a>
         <p className="text-sm text-ink-300">Impact and confidence are inferred from metadata, not verified product behavior. Review wording and breaking changes before sharing. Security-sensitive details are withheld from exported notes.</p>
         <p className="text-sm text-ink-300">Open each change below to adjust inclusion and wording. Edits stay in this page and are lost when you leave or analyze another range.</p>

@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { isPrivateTeam } from "../deployment";
+import { authenticatedTeamUser, teamOwnerId } from "../team/identity";
 import { getSession } from "./store";
 import type { DebugSession } from "./types";
 
@@ -21,6 +23,10 @@ export function isOwner(session: DebugSession, ownerId: string | null | undefine
 }
 
 export async function readOwnerId(): Promise<string | null> {
+  if (isPrivateTeam()) {
+    const user = authenticatedTeamUser({ headers: await headers() });
+    return user ? teamOwnerId(user) : null;
+  }
   const store = await cookies();
   return store.get(OWNER_COOKIE)?.value ?? null;
 }
@@ -28,6 +34,11 @@ export async function readOwnerId(): Promise<string | null> {
 /** Returns this visitor's owner id, minting and setting one if they have
  * none yet. Only session creation needs to call this. */
 export async function ensureOwnerId(): Promise<string> {
+  if (isPrivateTeam()) {
+    const id = await readOwnerId();
+    if (!id) throw new Error("An authenticated team member is required.");
+    return id;
+  }
   const store = await cookies();
   const existing = store.get(OWNER_COOKIE)?.value;
   if (existing) return existing;

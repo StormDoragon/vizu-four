@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { isSimulationOnly } from "../deployment";
+import { isPrivateTeam, isSimulationOnly } from "../deployment";
 import type { JsonValue, ParseIssue } from "../workflow/types";
 import { buildJobGraph } from "../workflow/graph";
 import { expandMatrix, type MatrixCombo } from "../workflow/matrix";
@@ -69,6 +69,8 @@ export interface SessionView {
   /** True when this deployment never spawns `run:` steps, so the UI can say
    * so rather than letting someone read simulated successes as real ones. */
   simulationOnly: boolean;
+  hostOs?: string;
+  teamSecretProfiles?: boolean;
   /** True when `run:` steps in this session execute against a real
    * directory on disk the user opted into, not a disposable scratch dir -
    * the UI shows this so a real write is never mistaken for a throwaway one. */
@@ -121,6 +123,8 @@ function toClientLanes(session: DebugSession): Record<string, Lane> {
 
 export function toSessionView(session: DebugSession): SessionView {
   const graph = buildJobGraph(session.workflow);
+  const simulationOnly = isSimulationOnly();
+  const hostNames: Partial<Record<NodeJS.Platform, string>> = { darwin: "macOS", win32: "Windows", linux: "Linux" };
 
   const jobs: Record<string, SessionViewJob> = {};
   for (const [id, job] of Object.entries(session.workflow.jobs)) {
@@ -173,7 +177,9 @@ export function toSessionView(session: DebugSession): SessionView {
     revision: session.revision,
     parseIssues: session.parseIssues,
     workflowHash: createHash("sha256").update(session.workflow.raw).digest("hex").slice(0, 16),
-    simulationOnly: isSimulationOnly(),
+    simulationOnly,
+    ...(!simulationOnly && { hostOs: hostNames[process.platform] ?? process.platform }),
+    ...(isPrivateTeam() && { teamSecretProfiles: true }),
     usesRealWorkspace: session.usesRealWorkspace,
     awaitingExecutionConsent: session.awaitingExecutionConsent,
   };

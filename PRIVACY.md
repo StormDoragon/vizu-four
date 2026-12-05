@@ -45,11 +45,31 @@ reviewed all included workflow text and values.
 
 ## Failure explanations
 
-Failure explanations use local heuristics by default. If the operator sets an
-`ANTHROPIC_API_KEY`, masked failure context may be sent to Anthropic for an
-optional explanation. Masking is a defense-in-depth control, not a guarantee
-that arbitrary workflow output contains no sensitive information. Operators
-should disclose whether the hosted deployment enables this optional provider.
+**Local failure patterns** is an optional counter for recognized diagnostic categories.
+Opening a failed step uses deterministic analysis. Selecting the explanation button
+can request a model response. With counting enabled, a recurring category shows
+the number of failures in which you have seen it. Only category counts and consent
+are retained. The counters never go to the server, to other users or to a model.
+In private-team mode they live in the current tab's memory. Otherwise they
+use this origin's browser storage. Choose **Local failure patterns** from Debug
+to pause or erase the counts. Reopening a failure after a reload may count it
+again on an installation using browser storage.
+
+Failure explanations use local heuristics by default. Operators can configure a
+self-hosted model to receive masked failure context on their own infrastructure.
+On deployments that permit cloud AI, operators may configure Anthropic instead.
+The destination receives the selected step's available script, model prompt,
+and excerpts of its logs. Arbitrary workflow output may contain sensitive
+information even after known secrets are masked. The deployment's model
+provider controls its own retention.
+
+## GitHub run replay
+
+The run replay screen reads run metadata, workflow source, and available logs
+directly from GitHub in the browser. An optional read-only token is accepted
+only on a loopback deployment and stays in page memory. Requests that carry
+the token go to GitHub's API. Replay displays imported data without sending it
+to a model or starting a workflow.
 
 ## Release Intelligence
 
@@ -63,8 +83,8 @@ draft on your clipboard.
 
 The existing anonymous owner cookie also scopes release request limits;
 per-owner/address counters are held in process memory. If you explicitly
-enable AI wording and the operator configured Anthropic, eligible public
-change titles and evidence identifiers are sent to Anthropic. Security-flagged
+enable AI wording, eligible public change titles and evidence identifiers are
+sent to the model provider identified on the form. Security-flagged
 changes are excluded from that prompt. Key absence, budget refusal, provider
 errors, and invalid output use deterministic wording. Detection and masking
 cannot guarantee arbitrary public metadata is free of sensitive information.

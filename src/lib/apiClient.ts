@@ -4,7 +4,7 @@ import type { StepMock } from "./engine/types";
 import type { WhatIfPatch } from "./engine/session";
 import type { TraceNode } from "./expressions/trace";
 
-async function request<T>(url: string, init?: RequestInit): Promise<T> {
+export async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
     ...init,
     headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
@@ -43,7 +43,9 @@ export async function listExamples(): Promise<ExampleWorkflow[]> {
 
 export interface DeploymentConfig {
   simulationOnly: boolean;
+  teamEnabled?: boolean;
   aiProviderEnabled?: boolean;
+  aiProvider?: "local" | "claude" | null;
 }
 
 export async function getDeploymentConfig(): Promise<DeploymentConfig> {
@@ -70,7 +72,7 @@ export async function listWorkspaceWorkflows(directory: string): Promise<Workspa
 
 export async function createSession(
   workflowYaml: string,
-  options?: { sourcePath?: string; workingTreeDir?: string; fromSharedLink?: boolean }
+  options?: { sourcePath?: string; workingTreeDir?: string; fromSharedLink?: boolean; breakpoints?: string[] }
 ): Promise<{ session: SessionView; issues: ParseIssue[] }> {
   return request("/api/sessions", {
     method: "POST",
@@ -79,6 +81,7 @@ export async function createSession(
       sourcePath: options?.sourcePath,
       workingTreeDir: options?.workingTreeDir,
       fromSharedLink: options?.fromSharedLink,
+      breakpoints: options?.breakpoints,
     }),
   });
 }
@@ -148,6 +151,7 @@ export async function setActiveLane(id: string, laneId: string): Promise<{ sessi
 }
 
 export interface FailureCause {
+  category?: import("./failurePatterns").FailureCategory;
   title: string;
   detail: string;
   confidence: "high" | "medium" | "low";
@@ -156,17 +160,18 @@ export interface FailureCause {
 export interface FailureExplanation {
   summary: string;
   causes: FailureCause[];
-  source: "heuristic" | "claude";
+  source: "heuristic" | "claude" | "local";
 }
 
 export async function explainFailure(
   id: string,
   laneId: string,
-  stepIndex: number
+  stepIndex: number,
+  heuristicOnly = false
 ): Promise<{ explanation: FailureExplanation }> {
   return request(`/api/sessions/${id}/explain`, {
     method: "POST",
-    body: JSON.stringify({ laneId, stepIndex }),
+    body: JSON.stringify({ laneId, stepIndex, heuristicOnly }),
   });
 }
 

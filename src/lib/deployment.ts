@@ -24,7 +24,13 @@ function flag(name: string): boolean {
  * `uses:` simulation - behaves exactly as it does locally.
  */
 export function isSimulationOnly(): boolean {
-  return flag("VIZU_DEMO_MODE");
+  return isPrivateTeam() || flag("VIZU_DEMO_MODE");
+}
+
+/** Treat a misspelled enabled value as private so a configuration typo cannot open the instance. */
+export function isPrivateTeam(): boolean {
+  const setting = (process.env.VIZU_TEAM_MODE ?? "").trim().toLowerCase();
+  return !["", "0", "false", "off", "no"].includes(setting);
 }
 
 const WARNED_KEY = "__vizuDeploymentWarned__";

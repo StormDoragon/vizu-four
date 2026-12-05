@@ -37,6 +37,7 @@ import { loadWorkflowSource } from "@/lib/workflowSourceCache";
 import { buildSharePayload, encodeSharePayload } from "@/lib/share";
 import { findFailures, type Selection } from "./types";
 import { focusedLaneLabel } from "./focusLane";
+import { watchEditor, type EditorConnection } from "@/lib/editorBridge";
 
 type RightTab = "inspector" | "matrix" | "playground" | "whatif";
 
@@ -47,7 +48,7 @@ const TABS: { id: RightTab; label: string }[] = [
   { id: "whatif", label: "What-If" },
 ];
 
-export function DebuggerApp({ sessionId }: { sessionId: string }) {
+export function DebuggerApp({ sessionId, editor, teamEnabled = false }: { sessionId: string; editor?: EditorConnection; teamEnabled?: boolean }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const isSharedSession = searchParams.get("shared") === "1";
@@ -74,6 +75,14 @@ export function DebuggerApp({ sessionId }: { sessionId: string }) {
   // engine state, so it isn't persisted and doesn't survive a reload.
   const [focusedLaneId, setFocusedLaneId] = useState<string | null>(null);
   const [shareUrl, setShareUrl] = useState<string | null>(null);
+  const loadedId = session?.id;
+
+  useEffect(() => {
+    if (!loadedId || !editor) return;
+    return watchEditor(loadedId, editor, (breakpoints) => {
+      setSession((current) => current?.id === loadedId ? { ...current, breakpoints } : current);
+    }, setActionError);
+  }, [loadedId, editor]);
 
   useEffect(() => {
     getSession(sessionId)
@@ -125,11 +134,11 @@ export function DebuggerApp({ sessionId }: { sessionId: string }) {
   // session, so a mid-debug reload keeps whatever the server already holds.
   useEffect(() => {
     if (!session) return;
-    if (restoreAttempted.current === session.id) return;
+    if (teamEnabled || restoreAttempted.current === session.id) return;
     restoreAttempted.current = session.id; // set before any await - no re-entry
     const active = session;
 
-    const prefs = isPristine(active) ? loadPrefs(active.workflowHash) : null;
+    const prefs = !editor && isPristine(active) ? loadPrefs(active.workflowHash) : null;
     if (!prefs) {
       // Nothing to restore - the "ready to persist" gate below still needs
       // flipping, and there's no async work to hang it off of here.
@@ -189,13 +198,13 @@ export function DebuggerApp({ sessionId }: { sessionId: string }) {
         setPrefsReady(true);
       }
     })();
-  }, [session]);
+  }, [session, editor, teamEnabled]);
 
   // Mirror the server's state back into storage after every mutation.
   useEffect(() => {
-    if (!session || !prefsReady || !persist) return;
+    if (teamEnabled || !session || !prefsReady || !persist) return;
     savePrefs(session.workflowHash, prefsFromSession(session));
-  }, [session, prefsReady, persist]);
+  }, [session, prefsReady, persist, teamEnabled]);
 
   /**
    * A plain "forget" button would be undone by the very next mutation, since
@@ -356,7 +365,7 @@ export function DebuggerApp({ sessionId }: { sessionId: string }) {
    */
   function onShare() {
     if (!session) return;
-    const yaml = loadWorkflowSource(session.workflowHash);
+    const yaml = editor?.source ?? loadWorkflowSource(session.workflowHash);
     if (!yaml) {
       setActionError(
         "Can't share this session - its original workflow text isn't available in this browser (a different browser/tab, or cleared storage). Paste the workflow again to enable sharing."
@@ -399,6 +408,8 @@ export function DebuggerApp({ sessionId }: { sessionId: string }) {
   return (
     <div className="flex h-screen flex-col">
       <TopBar
+        teamEnabled={teamEnabled}
+        historyId={searchParams.get("history")}
         session={session}
         busy={busy}
         failureCount={findFailures(session).length}
@@ -571,7 +582,7 @@ export function DebuggerApp({ sessionId }: { sessionId: string }) {
                 onApplied={setSession}
                 suggestedSecretNames={restoredSecretNames}
                 persist={persist}
-                onTogglePersist={togglePersist}
+                onTogglePersist={teamEnabled ? undefined : togglePersist}
               />
             )}
           </div>
@@ -581,7 +592,7 @@ export function DebuggerApp({ sessionId }: { sessionId: string }) {
       <div className="flex h-[28rem] flex-col border-t border-bg-border lg:h-80">
         <TimeTravelBar session={session} selection={selection} onSelect={setSelection} />
         <div className="flex-1 overflow-hidden">
-          <StepDetailPanel session={session} selection={selection} onSessionUpdate={setSession} />
+          <StepDetailPanel session={session} selection={selection} onSessionUpdate={setSession} tabOnly={teamEnabled} />
         </div>
       </div>
     </div>

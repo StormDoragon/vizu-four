@@ -1,10 +1,34 @@
 // @vitest-environment jsdom
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { StepDetailPanel } from "./StepDetailPanel";
 import { makeSessionView, makeStepRecord } from "./testSupport/sessionFixture";
+import * as api from "@/lib/apiClient";
+import { forgetPatterns, observeFailure, setPatternConsent } from "@/lib/failurePatterns";
 
 describe("StepDetailPanel", () => {
+  it("shows a recurring heuristic category and only requests a model after a click", async () => {
+    const session = makeSessionView();
+    const selection = { laneId: session.laneOrder[0], stepIndex: 0 };
+    session.lanes[selection.laneId].steps[0] = makeStepRecord({ status: "failure", conclusion: "failure" });
+    const explain = vi.spyOn(api, "explainFailure").mockResolvedValue({
+      explanation: { summary: "Tests failed", source: "heuristic", causes: [
+        { title: "Test assertions failed", detail: "A test failed", confidence: "high", category: "tests" },
+      ] },
+    });
+    try {
+      await setPatternConsent(true, true);
+      await observeFailure(true, "earlier", ["tests"]);
+      render(<StepDetailPanel session={session} selection={selection} onSessionUpdate={vi.fn()} tabOnly />);
+      expect(await screen.findByText("Seen in 2 failures in this tab.")).toBeInTheDocument();
+      expect(explain).toHaveBeenCalledExactlyOnceWith(session.id, selection.laneId, 0, true);
+      fireEvent.click(screen.getByRole("button", { name: "Re-analyze" }));
+      await waitFor(() => expect(explain).toHaveBeenLastCalledWith(session.id, selection.laneId, 0));
+    } finally {
+      explain.mockRestore();
+      await forgetPatterns(true);
+    }
+  });
   it("renders combinedOutput interleaved with per-stream styling", () => {
     const record = makeStepRecord({
       status: "success",

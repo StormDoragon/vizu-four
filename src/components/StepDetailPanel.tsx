@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
+import { observeFailure, patternSnapshot, readPatterns, subscribePatterns } from "@/lib/failurePatterns";
 import type { SessionView } from "@/lib/engine/serialize";
 import { explainFailure, type FailureExplanation } from "@/lib/apiClient";
 import { MockOutputsEditor } from "./MockOutputsEditor";
@@ -11,10 +13,12 @@ export function StepDetailPanel({
   session,
   selection,
   onSessionUpdate,
+  tabOnly = false,
 }: {
   session: SessionView;
   selection: Selection | null;
   onSessionUpdate: (s: SessionView) => void;
+  tabOnly?: boolean;
 }) {
   const [explanation, setExplanation] = useState<FailureExplanation | null>(null);
   const [explaining, setExplaining] = useState(false);
@@ -26,6 +30,8 @@ export function StepDetailPanel({
   const effectLane = selection ? session.lanes[selection.laneId] : undefined;
   const effectRecord = effectLane && selection ? effectLane.steps[selection.stepIndex] : undefined;
   const isFailure = effectRecord?.conclusion === "failure";
+  const rawPatterns = useSyncExternalStore(subscribePatterns, () => patternSnapshot(tabOnly), () => null);
+  const patterns = readPatterns(rawPatterns);
 
   // Auto-fetch the failure explanation the moment a failed step is selected,
   // instead of waiting for a click - and always reset stale state from
@@ -41,9 +47,14 @@ export function StepDetailPanel({
     if (!selection || !isFailure) return;
     let cancelled = false;
     setExplaining(true);
-    explainFailure(session.id, selection.laneId, selection.stepIndex)
+    explainFailure(session.id, selection.laneId, selection.stepIndex, true)
       .then(({ explanation }) => {
-        if (!cancelled) setExplanation(explanation);
+        if (cancelled) return;
+        setExplanation(explanation);
+        if (explanation.source === "heuristic") {
+          const occurrence = JSON.stringify([session.id, session.laneOrder.indexOf(selection.laneId), selection.stepIndex, effectRecord?.startedAt]);
+          void observeFailure(tabOnly, occurrence, explanation.causes.map(cause => cause.category));
+        }
       })
       .catch((err: Error) => {
         if (!cancelled) setExplainError(err.message);
@@ -55,7 +66,7 @@ export function StepDetailPanel({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session.id, selection?.laneId, selection?.stepIndex, isFailure]);
+  }, [session.id, selection?.laneId, selection?.stepIndex, isFailure, effectRecord?.startedAt, tabOnly]);
 
   // Failures often bury the real error at the end of a long log - jump
   // straight to it instead of leaving the viewer scrolled to the top.
@@ -202,16 +213,18 @@ export function StepDetailPanel({
             <button
               onClick={reAnalyze}
               disabled={explaining}
+              title="Request an explanation using the deployment's configured model when available."
               className="mb-3 rounded-md bg-status-failure/80 px-3 py-1.5 text-xs font-medium text-white hover:bg-status-failure disabled:opacity-50"
             >
               {explaining ? "Analyzing…" : explanation ? "Re-analyze" : "Explain this failure"}
             </button>
+            <p className="mb-2 text-xs text-ink-400">Re-analysis can send the masked step details to this deployment’s configured model.</p>
             {explainError && <p className="text-xs text-red-400">{explainError}</p>}
             {explanation && (
               <div className="space-y-2">
                 <p className="text-xs text-ink-300">{explanation.summary}</p>
                 <p className="text-[10px] uppercase tracking-wide text-ink-600">
-                  {explanation.source === "claude" ? "AI-generated (Claude)" : "Heuristic analysis"}
+                  {explanation.source === "local" ? "Self-hosted model" : explanation.source === "claude" ? "AI-generated (Claude)" : "Heuristic analysis"}
                 </p>
                 {explanation.causes.map((cause, i) => (
                   <div key={i} className="rounded-md border border-bg-border bg-bg-panel p-2">
@@ -220,11 +233,15 @@ export function StepDetailPanel({
                       <span className="shrink-0 text-[10px] uppercase text-ink-500">{cause.confidence}</span>
                     </div>
                     <p className="mt-1 text-xs text-ink-400">{cause.detail}</p>
+                    {patterns.enabled && cause.category && (patterns.counts[cause.category] ?? 0) > 1 && (
+                      <p className="mt-1 text-xs text-ink-400">Seen in {patterns.counts[cause.category]} failures {tabOnly ? "in this tab" : "in this browser"}.</p>
+                    )}
                     {cause.suggestion && <p className="mt-1 text-xs text-status-success">→ {cause.suggestion}</p>}
                   </div>
                 ))}
               </div>
             )}
+            <Link href="/patterns" className="mt-2 inline-block text-xs text-status-running underline">Local failure patterns</Link>
           </div>
         ) : (
           !step.uses && <p className="text-sm text-ink-600">No failure to explain for this step.</p>

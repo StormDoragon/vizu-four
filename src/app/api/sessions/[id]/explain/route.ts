@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { ensureOwnerId, getOwnedSession } from "@/lib/engine/ownership";
 import { checkExplainLimit, clientAddressFrom } from "@/lib/engine/rateLimit";
-import { explainFailure, maskExplainInput, type ExplainInput } from "@/lib/ai/explain";
+import { explainFailure, explainFailureHeuristic, maskExplainInput, type ExplainInput } from "@/lib/ai/explain";
 import { secretsToMask } from "@/lib/engine/masking";
 import { findLane } from "@/lib/engine/session";
 import { errorResponse, readJsonBody } from "@/lib/http";
@@ -12,6 +12,7 @@ export const dynamic = "force-dynamic";
 interface ExplainBody {
   laneId?: string;
   stepIndex?: number;
+  heuristicOnly?: boolean;
 }
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -33,6 +34,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const body = await readJsonBody<ExplainBody>(req);
   if (!body?.laneId || typeof body.stepIndex !== "number") {
     return errorResponse(400, "'laneId' and numeric 'stepIndex' are required");
+  }
+  if (body.heuristicOnly !== undefined && typeof body.heuristicOnly !== "boolean") {
+    return errorResponse(400, "'heuristicOnly' must be a boolean");
   }
 
   const lane = findLane(session, body.laneId);
@@ -61,6 +65,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     secretsToMask(session.config.secrets, session.retiredSecretValues)
   );
 
-  const explanation = await explainFailure(input);
+  const explanation = body.heuristicOnly ? explainFailureHeuristic(input) : await explainFailure(input);
   return NextResponse.json({ explanation });
 }

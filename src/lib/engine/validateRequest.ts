@@ -1,4 +1,5 @@
 import type { RunConfig } from "./types";
+import { isPrivateTeam } from "../deployment";
 
 /** Comfortably larger than any real workflow file; guards against an
  * absurdly large payload being parsed, stored, and repeatedly re-serialized. */
@@ -49,6 +50,7 @@ const STRING_MAP_FIELDS: (keyof RunConfig)[] = ["vars", "secrets", "envOverrides
 export function validateRunConfigPatch(config: unknown): string | null {
   if (config === undefined) return null;
   if (!isPlainObject(config)) return "'config' must be an object";
+  if (isPrivateTeam() && config.secrets !== undefined) return "Use a simulation secret profile in private team mode.";
 
   for (const field of STRING_FIELDS) {
     const value = config[field];
@@ -155,6 +157,7 @@ function oversizedEntry(record: Record<string, unknown>, field: string): string 
  */
 export function validateWhatIfPatch(patch: unknown): string | null {
   if (!isPlainObject(patch)) return "Request body must be an object";
+  if (isPrivateTeam() && patch.secrets !== undefined) return "Use a simulation secret profile in private team mode.";
 
   for (const field of ["env", "vars", "secrets"] as const) {
     const value = patch[field];

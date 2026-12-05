@@ -263,6 +263,7 @@ describe("maskExplainInput", () => {
       {
         stepName: "deploy",
         run: `curl -H 'Authorization: ${token}' https://example.test`,
+        shell: `wrapper-${token}`,
         exitCode: 1,
         stdout: `using ${token}`,
         stderr: `401 for ${token}`,

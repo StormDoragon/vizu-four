@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import {
   control,
   createSession,
@@ -14,6 +15,7 @@ import {
   type WorkspaceWorkflowFile,
 } from "@/lib/apiClient";
 import { saveWorkflowSource } from "@/lib/workflowSourceCache";
+import { rememberTeamSource } from "@/lib/team/historyClient";
 import { ModuleNav } from "@/components/ModuleNav";
 
 // A dedicated, minimal workflow for the one-click failure demo. Its "Run
@@ -94,8 +96,9 @@ export default function HomePage() {
   // running the debugger (this is local-first: browsers can't hand a server
   // a real filesystem path from a file picker, so a text field is the
   // honest UI for what's actually happening).
-  const [simulationOnly, setSimulationOnly] = useState(false);
-  const [aiProviderEnabled, setAiProviderEnabled] = useState(false);
+  const [simulationOnly, setSimulationOnly] = useState<boolean | null>(null);
+  const [teamEnabled, setTeamEnabled] = useState<boolean | null>(null);
+  const [aiProvider, setAiProvider] = useState<"local" | "claude" | null>(null);
   const [directory, setDirectory] = useState("");
   const [browsedDir, setBrowsedDir] = useState<string | null>(null);
   const [workspaceFiles, setWorkspaceFiles] = useState<WorkspaceWorkflowFile[]>([]);
@@ -110,13 +113,19 @@ export default function HomePage() {
     getDeploymentConfig()
       .then((c) => {
         setSimulationOnly(c.simulationOnly);
-        setAiProviderEnabled(c.aiProviderEnabled ?? false);
+        setTeamEnabled(c.teamEnabled ?? false);
+        setAiProvider(c.aiProvider ?? (c.aiProviderEnabled ? "claude" : null));
       })
       .catch(() => {
-        setSimulationOnly(false);
-        setAiProviderEnabled(false);
+        setSimulationOnly(null);
+        setAiProvider(null);
       });
   }, []);
+
+  function rememberSource(session: { id: string; workflowHash: string }, source: string) {
+    if (teamEnabled === false) saveWorkflowSource(session.workflowHash, source);
+    else rememberTeamSource(session.id, source);
+  }
 
   async function browse() {
     setBrowsing(true);
@@ -156,7 +165,7 @@ export default function HomePage() {
       // only place the app ever sees it, so it's cached here (keyed by the
       // same hash the session itself exposes) for "Share this session" to
       // read back later, from inside the debugger.
-      saveWorkflowSource(session.workflowHash, yaml);
+      rememberSource(session, yaml);
       router.push(`/debug/${session.id}`);
     } catch (err) {
       const apiErr = err as { message?: string; body?: { issues?: ParseIssue[] } };
@@ -174,7 +183,7 @@ export default function HomePage() {
     try {
       const { session, issues } = await createSession(FAILURE_DEMO_YAML);
       setIssues(issues);
-      saveWorkflowSource(session.workflowHash, FAILURE_DEMO_YAML);
+      rememberSource(session, FAILURE_DEMO_YAML);
       // Mocked instead of trusting the step's own `exit 1` to actually run -
       // see the comment on FAILURE_DEMO_YAML for why that can't be relied on.
       const failingStep = session.workflow.jobs.build.steps[1];
@@ -204,7 +213,7 @@ export default function HomePage() {
     try {
       const { session, issues } = await createSession(BETA_CONDITION_YAML);
       setIssues(issues);
-      saveWorkflowSource(session.workflowHash, BETA_CONDITION_YAML);
+      rememberSource(session, BETA_CONDITION_YAML);
       router.push(`/debug/${session.id}`);
     } catch (err) {
       const apiErr = err as { message?: string; body?: { issues?: ParseIssue[] } };
@@ -217,7 +226,7 @@ export default function HomePage() {
 
   return (
     <main className="mx-auto flex min-h-screen max-w-5xl flex-col gap-6 px-6 py-10">
-      <ModuleNav active="debug" />
+      <ModuleNav active="debug" teamEnabled={teamEnabled === true} />
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold text-ink">Vizu Four</h1>
@@ -235,7 +244,7 @@ export default function HomePage() {
               data-testid="condition-demo"
               className="rounded-md bg-status-running px-4 py-2 text-sm font-medium text-white hover:bg-blue-500 disabled:opacity-50"
             >
-              {betaDemoLoading ? "Starting…" : "Try the condition simulation — no signup"}
+              {betaDemoLoading ? "Starting…" : teamEnabled ? "Try the condition simulation" : "Try the condition simulation — no signup"}
             </button>
           )}
           <button
@@ -266,11 +275,11 @@ export default function HomePage() {
           role="note"
           className="rounded-lg border border-yellow-400/40 bg-yellow-400/10 p-4 text-sm text-yellow-100"
         >
-          <p className="font-semibold">Hosted simulation-only demo</p>
+          <p className="font-semibold">{teamEnabled ? "Private team simulation" : "Hosted simulation-only demo"}</p>
           <p className="mt-1 text-xs leading-relaxed text-yellow-100/80">
-            Pasted workflow data is processed on this demo server, and sessions may remain in
+            {teamEnabled ? "Each debugger session belongs to the signed-in operator. Save its source and breakpoints to team history to share it with named colleagues." : <>Pasted workflow data is processed on this demo server, and sessions may remain in
             memory for about two hours. Do not submit secrets, confidential workflows, or personal
-            data. Shell commands are not executed here.
+            data. Shell commands are not executed here.</>}
           </p>
           <p className="mt-2 flex gap-3 text-xs">
             <a
@@ -291,9 +300,9 @@ export default function HomePage() {
             </a>
           </p>
           <p className="mt-2 text-xs text-yellow-100/80">
-            Anthropic-backed explanations are {aiProviderEnabled ? "enabled" : "disabled"} on
-            this deployment. Failure analysis is requested only when you choose the explanation
-            action.
+            {aiProvider === "local" ? "Self-hosted model explanations are enabled" : `Anthropic-backed explanations are ${aiProvider ? "enabled" : "disabled"}`} on
+            this deployment. Selecting a failed step shows the rule-based diagnosis.
+            Requesting another explanation can use the configured model.
           </p>
         </aside>
       )}
@@ -327,7 +336,7 @@ export default function HomePage() {
 
       <section className="rounded-lg border border-bg-border bg-bg-panel p-4">
         <h2 className="text-sm font-semibold text-ink">Open a workflow from the repo</h2>
-        {simulationOnly ? (
+        {simulationOnly === null ? <p className="mt-1 text-xs text-ink-500">Workspace browsing requires a verified local deployment.</p> : simulationOnly ? (
           <p className="mt-1 text-xs text-ink-500">
             Disabled in this deployment — real working-tree access is off along with{" "}
             <code>run:</code> execution.
@@ -434,18 +443,19 @@ export default function HomePage() {
       </div>
 
       <footer className="mt-auto pt-8 text-xs text-ink-500">
+        <Link href="/patterns" className="mb-2 block text-status-running underline">Local failure patterns</Link>
         {simulationOnly ? (
           <>
             Simulation-only deployment: <code>run:</code> steps are never executed here - each
             shows the command it would have run, and a mock decides its result.{" "}
             <code>uses:</code> actions are simulated. See the README for full scope.
           </>
-        ) : (
+        ) : simulationOnly === false ? (
           <>
             Local-first MVP: <code>run:</code> steps execute for real in a scratch workspace on
             this machine; <code>uses:</code> actions are simulated. See the README for full scope.
           </>
-        )}
+        ) : null}
       </footer>
     </main>
   );

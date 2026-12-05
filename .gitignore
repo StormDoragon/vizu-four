@@ -21,6 +21,7 @@ npm-debug.log*
 # env
 .env*.local
 .env
+/deploy/private-team/members.txt
 
 # typescript
 *.tsbuildinfo

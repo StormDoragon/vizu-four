@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { isSimulationOnly } from "@/lib/deployment";
+import { isPrivateTeam, isSimulationOnly } from "@/lib/deployment";
+import { configuredAiProvider } from "@/lib/ai/provider";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -10,8 +11,11 @@ export const dynamic = "force-dynamic";
  * showing it and then failing every attempt with a 403.
  */
 export async function GET() {
+  const aiProvider = configuredAiProvider()?.source ?? null;
   return NextResponse.json({
     simulationOnly: isSimulationOnly(),
-    aiProviderEnabled: Boolean(process.env.ANTHROPIC_API_KEY?.trim()),
+    ...(isPrivateTeam() && { teamEnabled: true }),
+    aiProviderEnabled: Boolean(aiProvider),
+    aiProvider,
   });
 }
